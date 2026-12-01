@@ -1,0 +1,20 @@
+# SHA で固定した GitHub Actions と npm パッケージ、Node.js のイメージを更新する PR を作る
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      aws-sdk:
+        patterns: ["@aws-sdk/*"]
+  - package-ecosystem: docker
+    directory: /.github/workflows
+    schedule:
+      interval: weekly

@@ -1,0 +1,33 @@
+{
+  "name": "amplify-gen3-handson",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AWS Amplify Gen 3 をハンズオン形式で学ぶための教材と補助スクリプト",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "explore": "node scripts/explore.mjs",
+    "apps:list": "node scripts/list-apps.mjs",
+    "app:create": "node scripts/create-app.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "status": "node scripts/status.mjs",
+    "env:create": "node scripts/create-environment.mjs",
+    "env:vars": "node scripts/env-vars.mjs",
+    "rollout": "node scripts/rollout.mjs",
+    "access": "node scripts/access-control.mjs",
+    "cleanup": "node scripts/cleanup.mjs",
+    "typecheck": "tsc -p jsconfig.json",
+    "test": "node --test \"test/*.test.mjs\"",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@aws-sdk/client-amplifygen3": "3.1182.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3"
+  }
+}

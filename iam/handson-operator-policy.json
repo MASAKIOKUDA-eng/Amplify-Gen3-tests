@@ -1,0 +1,48 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AmplifyGen3HandsOnReadAndDeploy",
+      "Effect": "Allow",
+      "Action": [
+        "amplifygen3:ListApps",
+        "amplifygen3:GetApp",
+        "amplifygen3:CreateApp",
+        "amplifygen3:DeleteApp",
+        "amplifygen3:ListEnvironments",
+        "amplifygen3:GetEnvironment",
+        "amplifygen3:CreateEnvironment",
+        "amplifygen3:DeleteEnvironment",
+        "amplifygen3:CreateSourceUpload",
+        "amplifygen3:GetSourceUpload",
+        "amplifygen3:CreateDeployment",
+        "amplifygen3:GetDeployment",
+        "amplifygen3:ListDeploymentsForEnvironment",
+        "amplifygen3:ListAliases",
+        "amplifygen3:GetAlias",
+        "amplifygen3:UpdateAliasRouting",
+        "amplifygen3:CancelGradualRollout",
+        "amplifygen3:ListEnvironmentVariables",
+        "amplifygen3:PutEnvironmentVariables",
+        "amplifygen3:DeleteEnvironmentVariables",
+        "amplifygen3:GetAccessControl",
+        "amplifygen3:EnableAccessControl",
+        "amplifygen3:DisableAccessControl",
+        "amplifygen3:ListTagsForResource",
+        "amplifygen3:TagResource"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "REPLACE_WITH_REGION"
+        }
+      }
+    },
+    {
+      "Sid": "PassOnlyTheHandsOnEnvironmentRole",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::REPLACE_WITH_ACCOUNT_ID:role/amplify-gen3-handson-env"
+    }
+  ]
+}

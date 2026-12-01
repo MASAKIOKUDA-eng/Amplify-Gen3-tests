@@ -1,0 +1,123 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Amplify Gen 3 hands-on verification. An IAM role that GitHub Actions assumes with OIDC
+  (only from the "aws-verify" environment of this repository), and an IAM role for the
+  Amplify Gen 3 environment. No access keys are created.
+
+Parameters:
+  GitHubRepository:
+    Type: String
+    Default: MASAKIOKUDA-eng/amplify-gen3-tests
+    AllowedPattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    Description: owner/repo that may assume the verification role
+  GitHubEnvironment:
+    Type: String
+    Default: aws-verify
+    AllowedPattern: "^[A-Za-z0-9_-]{1,64}$"
+    Description: GitHub Environment name. Only jobs in this environment can assume the role
+  ExistingOidcProviderArn:
+    Type: String
+    Default: ""
+    Description: >-
+      ARN of an existing token.actions.githubusercontent.com OIDC provider. Leave empty to create one
+      (only one can exist per account).
+  EnvironmentRoleServicePrincipals:
+    Type: CommaDelimitedList
+    Default: amplifygen3.amazonaws.com,amplify.amazonaws.com
+    Description: >-
+      Service principals trusted by the Amplify Gen 3 environment role. NOT CONFIRMED in official docs;
+      if CreateApp returns RoleNotAssumableException, change this and update the stack.
+  AllowedRegion:
+    Type: String
+    Default: us-east-1
+    AllowedPattern: "^[a-z]{2}(-gov)?-[a-z]+-\\d$"
+
+Conditions:
+  CreateOidcProvider: !Equals [!Ref ExistingOidcProviderArn, ""]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # Role for the Amplify Gen 3 environment (ExecutionRoleArn). No permissions are attached:
+  # start from nothing and add only what a failed deployment proves to be required.
+  AmplifyEnvironmentRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: amplify-gen3-handson-env
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: !Ref EnvironmentRoleServicePrincipals
+            Action: [sts:AssumeRole, sts:TagSession]
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Tags:
+        - { Key: project, Value: amplify-gen3-handson }
+
+  VerifyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: amplify-gen3-handson-github-verify
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [CreateOidcProvider, !Ref GitHubOidcProvider, !Ref ExistingOidcProviderArn]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepository}:environment:${GitHubEnvironment}"
+      Policies:
+        - PolicyName: amplify-gen3-handson
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # IAM action names for Amplify Gen 3 are not confirmed yet, so the service prefix is
+              # allowed in one Region only. Narrow this to the actions seen in CloudTrail after verification.
+              - Sid: AmplifyGen3InOneRegion
+                Effect: Allow
+                Action: amplifygen3:*
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AllowedRegion
+              - Sid: PassOnlyTheEnvironmentRole
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt AmplifyEnvironmentRole.Arn
+              - Sid: DenyIamChanges
+                Effect: Deny
+                Action:
+                  - iam:CreateRole
+                  - iam:CreateUser
+                  - iam:CreateAccessKey
+                  - iam:CreatePolicy
+                  - iam:CreatePolicyVersion
+                  - iam:CreateLoginProfile
+                  - iam:Put*
+                  - iam:Attach*
+                  - iam:Update*
+                  - iam:Delete*
+                Resource: "*"
+      Tags:
+        - { Key: project, Value: amplify-gen3-handson }
+
+Outputs:
+  VerifyRoleArn:
+    Description: Register as the repository variable AWS_VERIFY_ROLE_ARN (environment aws-verify)
+    Value: !GetAtt VerifyRole.Arn
+  EnvironmentRoleArn:
+    Description: Register as the repository variable AMPLIFY_ENV_ROLE_ARN (environment aws-verify)
+    Value: !GetAtt AmplifyEnvironmentRole.Arn

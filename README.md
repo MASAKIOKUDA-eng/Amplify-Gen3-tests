@@ -26,6 +26,7 @@ flowchart LR
 | [4. バックエンド](docs/04-backend.md) | データベース、マイグレーション、認証、ブランチ、復元（API から読み取れる範囲） | かかる |
 | [5. セキュリティ](docs/05-security.md) | アクセス制御、SENSITIVE な環境変数、API キー、権限モード、WAF | かかる |
 | [6. 後片付け](docs/06-cleanup.md) | アプリを削除して課金を止める | なし |
+| [7. GitHub Actions で実際に動かす](docs/07-verify-with-github-actions.md) | OIDC で認証し、作成 → デプロイ → 確認 → 削除を自動で行う | かかる |
 
 ## すぐに試す（AWS に接続しない部分）
 
@@ -61,6 +62,7 @@ npm run explore
 │   └── migrations/      # 4章のマイグレーションの例（未検証）
 ├── docs/                # ハンズオンの各章
 ├── iam/                 # ハンズオン用の IAM ポリシーのひな形
+├── infra/               # 検証用の OIDC ロール（CloudFormation）
 ├── scripts/             # 各章で使うスクリプト（Node.js 22、SDK v3）
 │   └── lib/             # 入力チェック、zip、アップロード、伏せ字
 └── test/                # オフラインのテスト（SDK の送信を横取りして確認）

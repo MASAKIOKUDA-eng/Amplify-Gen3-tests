@@ -55,3 +55,9 @@ test("署名に含まれるヘッダーだけを付ける", () => {
   const plain = new URL("https://b.s3.amazonaws.com/u.zip?X-Amz-SignedHeaders=host");
   assert.deepEqual(headersFor(plain, digest), {});
 });
+
+test("ARN の中のアカウント ID を伏せる", () => {
+  const out = JSON.stringify(redact({ AppArn: "arn:aws:amplifygen3:us-east-1:123456789012:apps/todo", Role: "arn:aws:iam::123456789012:role/x" }));
+  assert.ok(!out.includes("123456789012"));
+  assert.ok(out.includes("arn:aws:iam::************:role/x"));
+});

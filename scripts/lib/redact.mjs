@@ -40,8 +40,11 @@ export function redact(value) {
     }
     return out;
   }
-  if (typeof value === "string" && /X-Amz-(Signature|Credential|Security-Token)=/i.test(value)) {
-    return value.replace(/\?.*$/, "?" + MASK);
+  if (typeof value === "string") {
+    let v = value;
+    if (/X-Amz-(Signature|Credential|Security-Token)=/i.test(v)) v = v.replace(/\?.*$/, "?" + MASK);
+    // ARN の中のアカウント ID（12桁）を伏せる。ログを公開しても特定されないようにするため
+    return v.replace(/(arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:)\d{12}(?=:)/g, "$1************");
   }
   return value;
 }

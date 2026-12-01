@@ -1,0 +1,103 @@
+# 実際の AWS アカウントでハンズオンを動かす（手動実行だけ）
+# - 認証は OIDC。アクセスキーは使わない
+# - environment: aws-verify のジョブだけがロールを引き受けられる（infra/verify-role.yaml）
+# - 作ったアプリは、成否にかかわらず最後に削除する
+name: verify
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "smoke: 一覧だけ / deploy: 作成→デプロイ→確認→削除 / rollout: deploy に staging とカナリーを追加"
+        type: choice
+        options: [smoke, deploy, rollout]
+        default: smoke
+      keep_app:
+        description: "true にすると削除しない（コンソールで確認したいとき。必ず後で cleanup を実行）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: aws-verify
+    permissions:
+      contents: read
+      id-token: write
+    container:
+      image: node:22-bookworm-slim
+    env:
+      AWS_REGION: us-east-1
+      APP: verify-${{ github.run_id }}
+      ENV_ROLE_ARN: ${{ vars.AMPLIFY_ENV_ROLE_ARN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: npm ci
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_VERIFY_ROLE_ARN }}
+          aws-region: us-east-1
+          role-session-name: amplify-gen3-verify-${{ github.run_id }}
+          role-duration-seconds: 3600
+          mask-aws-account-id: true
+
+      - name: 1. List apps (smoke)
+        run: npm run -s apps:list
+
+      - name: 2. Create app
+        if: inputs.scenario != 'smoke'
+        run: npm run -s app:create -- --app "$APP" --role-arn "$ENV_ROLE_ARN" --apply
+
+      - name: 3. Status after create
+        if: inputs.scenario != 'smoke'
+        run: npm run -s status -- --app "$APP"
+
+      - name: 4. Deploy v1 (prebuilt, digest base64 then hex)
+        id: deploy
+        if: inputs.scenario != 'smoke'
+        run: |
+          ENV_NAME=$(node -e '
+            const { AmplifyGen3Client, ListEnvironmentsCommand } = require("@aws-sdk/client-amplifygen3");
+            new AmplifyGen3Client({}).send(new ListEnvironmentsCommand({ AppName: process.env.APP }))
+              .then(r => console.log(r.Environments.find(e => e.Type === "PRODUCTION").EnvironmentName));')
+          echo "env_name=$ENV_NAME" >> "$GITHUB_OUTPUT"
+          echo "production environment: $ENV_NAME"
+          npm run -s deploy -- --app "$APP" --env "$ENV_NAME" --dir app/public --description v1 --result-file v1.json --apply \
+            || { echo "::warning::base64 digest failed; retrying with hex"; \
+                 npm run -s deploy -- --app "$APP" --env "$ENV_NAME" --dir app/public --description v1 --digest-format hex --result-file v1.json --apply; }
+
+      - name: 5. Check the site serves v1
+        if: inputs.scenario != 'smoke'
+        run: node scripts/check-url.mjs --result-file v1.json --expect '"v1"'
+
+      - name: 6. Create staging and roll out v2 with canary
+        if: inputs.scenario == 'rollout'
+        env:
+          ENV_NAME: ${{ steps.deploy.outputs.env_name }}
+        run: |
+          npm run -s env:create -- --app "$APP" --env staging --role-arn "$ENV_ROLE_ARN" --preset CANARY_10_PERCENT_5_MINUTES --skew-protection on --apply
+          sed -i 's/"v1"/"v2"/' app/public/version.js
+          npm run -s deploy -- --app "$APP" --env "$ENV_NAME" --dir app/public --description v2 --result-file v2.json --apply
+          npm run -s status -- --app "$APP"
+          node scripts/check-url.mjs --result-file v2.json --expect '"v2"' || echo "::warning::v2 not fully served yet (canary may be in progress)"
+
+      - name: 7. Status (final)
+        if: always() && inputs.scenario != 'smoke'
+        run: npm run -s status -- --app "$APP" || true
+
+      - name: 8. Cleanup
+        if: always() && inputs.scenario != 'smoke' && !inputs.keep_app
+        run: npm run -s cleanup -- --app "$APP" --confirm "$APP" --apply || echo "::warning::cleanup failed; delete app $APP manually"

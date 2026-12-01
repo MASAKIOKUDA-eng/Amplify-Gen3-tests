@@ -2,6 +2,7 @@
 // 引数の読み取りと入力チェック。
 // 未知の引数はエラーにし（strict）、名前やARNは形式を確かめてから API に渡す。
 import { parseArgs } from "node:util";
+import { redact } from "./redact.mjs";
 
 /** アプリ名・環境名・エイリアス名に使う形式（教材としての独自ルール。API の上限は 1〜40 字） */
 export const NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -111,7 +112,7 @@ export async function run(usage, main) {
       return;
     }
     const err = /** @type {{ name?: string, message?: string, $metadata?: { requestId?: string } }} */ (e);
-    console.error(`失敗しました: ${err.name ?? "Error"}: ${err.message ?? String(e)}`);
+    console.error(`失敗しました: ${err.name ?? "Error"}: ${redact(err.message ?? String(e))}`);
     if (err.$metadata?.requestId) console.error(`requestId: ${err.$metadata.requestId}`);
     process.exitCode = 1;
   }

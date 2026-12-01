@@ -5,6 +5,7 @@
 //   3. 署名付き URL に PUT する
 //   4. CreateDeployment でデプロイし、GetDeployment で終わるまで待つ
 import { CreateDeploymentCommand, CreateSourceUploadCommand, GetDeploymentCommand } from "@aws-sdk/client-amplifygen3";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createClient, send } from "./lib/aws.mjs";
@@ -32,6 +33,7 @@ await run(usage, async () => {
     type: { type: "string", default: "prebuilt" },
     "digest-format": { type: "string", default: "base64" },
     description: { type: "string" },
+    "result-file": { type: "string" },
   });
   const appName = requireName(args.app, "--app");
   const envName = requireName(args.env, "--env");
@@ -79,7 +81,14 @@ await run(usage, async () => {
     );
     if (d.Status !== status) console.log(`  ${new Date().toISOString()} ${d.Status}`);
     status = d.Status;
-    if (TERMINAL.has(status)) show("デプロイの結果", { Status: d.Status, DomainName: d.DomainName, Aliases: d.Aliases });
+    if (TERMINAL.has(status)) {
+      const seconds = Math.round((Date.now() - started) / 1000);
+      show("デプロイの結果", { Status: d.Status, Seconds: seconds, DomainName: d.DomainName, Aliases: d.Aliases });
+      if (args["result-file"]) {
+        const urls = (d.Aliases ?? []).map((a) => a.Url).filter(Boolean);
+        writeFileSync(args["result-file"], JSON.stringify({ deploymentId: deployment.DeploymentId, status, seconds, urls }) + "\n");
+      }
+    }
   }
   if (status !== "SUCCEEDED") process.exitCode = 1;
 });
